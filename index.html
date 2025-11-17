@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>تطبيق تصوير سريع</title>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+  body { font-family: Tahoma, Arial; background:#0f1220; color:#e9ecff; text-align:center; padding:20px; }
+  video, canvas { display:block; margin:10px auto; }
+  button { padding:10px 20px; margin:10px; border:0; border-radius:6px; cursor:pointer; }
+  #start { background:#5a6cff; color:#fff; }
+  #stop { background:#ff5a5a; color:#fff; }
+  #status { margin-top:10px; font-weight:bold; color:#9fb0ff; }
+</style>
+</head>
+<body>
+<h1>تطبيق تصوير سريع</h1>
+
+<label>اختر الكاميرا:</label>
+<select id="cameraSelect">
+  <option value="user">الكاميرا الأمامية</option>
+  <option value="environment">الكاميرا الخلفية</option>
+</select>
+
+<video id="video" autoplay playsinline width="640" height="480"></video>
+<canvas id="canvas" width="640" height="480" style="display:none;"></canvas>
+
+<div>
+  <button id="start">ابدأ التصوير</button>
+  <button id="stop" disabled>إيقاف</button>
+</div>
+
+<div id="status">جاهز.</div>
+<a id="download" style="display:none;" class="btn">تنزيل الملف ZIP</a>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const startBtn = document.getElementById('start');
+const stopBtn = document.getElementById('stop');
+const downloadLink = document.getElementById('download');
+const statusEl = document.getElementById('status');
+const cameraSelect = document.getElementById('cameraSelect');
+
+let capturing = false;
+let frameCount = 0;
+let zip = new JSZip();
+let interval;
+let stream;
+
+async function initCamera(facingMode) {
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode } });
+    video.srcObject = stream;
+  } catch (e) {
+    alert("تعذر فتح الكاميرا: " + e);
+  }
+}
+
+cameraSelect.onchange = () => {
+  initCamera(cameraSelect.value);
+};
+
+// افتح الكاميرا الأمامية افتراضيًا
+initCamera("user");
+
+function captureFrame() {
+  if (!capturing) return;
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  canvas.toBlob(blob => {
+    const filename = `frame_${String(frameCount).padStart(5,'0')}.jpg`;
+    zip.file(filename, blob);
+    frameCount++;
+    statusEl.textContent = `جارٍ التصوير… صورة رقم ${frameCount}`;
+    if (frameCount >= 10000) stopCapture();
+  }, 'image/jpeg', 0.8);
+}
+
+function startCapture() {
+  capturing = true;
+  frameCount = 0;
+  zip = new JSZip();
+  startBtn.disabled = true;
+  stopBtn.disabled = false;
+  downloadLink.style.display = 'none';
+  statusEl.textContent = "جارٍ التصوير…";
+  interval = setInterval(captureFrame, 100); // 10 صور/ثانية
+}
+
+function stopCapture() {
+  capturing = false;
+  clearInterval(interval);
+  stopBtn.disabled = true;
+  startBtn.disabled = false;
+  statusEl.textContent = "جارٍ تجهيز الملف ZIP…";
+  zip.generateAsync({ type:"blob" }).then(content => {
+    const url = URL.createObjectURL(content);
+    downloadLink.href = url;
+    downloadLink.download = "photos.zip";
+    downloadLink.style.display = "inline-block";
+    downloadLink.textContent = "تنزيل الملف ZIP";
+    statusEl.textContent = "اكتمل التصوير.";
+  });
+}
+
+startBtn.onclick = startCapture;
+stopBtn.onclick = stopCapture;
+</script>
+</body>
+</html>
